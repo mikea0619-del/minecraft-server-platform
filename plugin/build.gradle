@@ -1,0 +1,47 @@
+plugins {
+    id 'java'
+}
+
+group = 'com.mcp'
+version = '0.1.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'papermc'
+        url = 'https://repo.papermc.io/repository/maven-public/'
+    }
+}
+
+dependencies {
+    // Paper API — "compileOnly" because the real implementation
+    // is provided by the server at runtime, we just need it to compile against.
+    compileOnly 'io.papermc.paper:paper-api:1.21.1-R0.1-SNAPSHOT'
+
+    // Testing
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+// Renames the output jar so it's easy to find and copy into a server's /plugins folder
+tasks.jar {
+    archiveBaseName.set('mcp-plugin')
+    archiveVersion.set(version)
+}
+
+// Makes plugin.yml pick up the version from Gradle automatically
+processResources {
+    filesMatching('plugin.yml') {
+        expand(version: version)
+    }
+}
