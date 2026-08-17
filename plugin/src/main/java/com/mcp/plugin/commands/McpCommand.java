@@ -1,12 +1,12 @@
 package com.mcp.plugin.commands;
 
-import org.bukkit.Bukkit;
+import com.mcp.plugin.metrics.MetricsCollector;
+import com.mcp.plugin.metrics.ServerMetrics;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
-import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,17 +15,20 @@ import java.util.List;
 /**
  * Handles everything under /mcp.
  *
- * CommandExecutor.onCommand() is called every time someone runs /mcp ...
- * TabCompleter.onTabComplete() controls what shows up when they press Tab.
+ * This class's only job is: parse the subcommand, ask a service for data,
+ * format a response. It does NOT talk to the Bukkit/Paper API directly for
+ * metrics anymore — that's MetricsCollector's job. This separation is what
+ * lets the same MetricsCollector be reused later by a scheduled task that
+ * POSTs to the backend, without duplicating any Bukkit calls.
  */
 public class McpCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS = Arrays.asList("status", "stats", "ping");
 
-    private final JavaPlugin plugin;
+    private final MetricsCollector metricsCollector;
 
-    public McpCommand(JavaPlugin plugin) {
-        this.plugin = plugin;
+    public McpCommand(MetricsCollector metricsCollector) {
+        this.metricsCollector = metricsCollector;
     }
 
     @Override
@@ -48,27 +51,15 @@ public class McpCommand implements CommandExecutor, TabCompleter {
     }
 
     private void handleStatus(CommandSender sender) {
-        int online = Bukkit.getOnlinePlayers().size();
-        int max = Bukkit.getMaxPlayers();
-
-        // Paper exposes recent TPS (ticks per second) samples: [1m, 5m, 15m] averages.
-        // 20.0 is a perfectly healthy server; numbers noticeably below that mean it's struggling.
-        double tps1m;
-        try {
-            tps1m = Bukkit.getTPS()[0];
-        } catch (NoSuchMethodError e) {
-            tps1m = -1; // older API fallback, shouldn't happen on Paper 1.21
-        }
-
-        String serverName = Bukkit.getServer().getName();
-        String version = Bukkit.getBukkitVersion();
+        ServerMetrics metrics = metricsCollector.collect();
 
         sender.sendMessage(ChatColor.AQUA + "Minecraft Control Plane");
         sender.sendMessage(ChatColor.GRAY + "------------------------");
-        sender.sendMessage(ChatColor.WHITE + "Server:  " + ChatColor.GREEN + serverName);
-        sender.sendMessage(ChatColor.WHITE + "Players: " + ChatColor.GREEN + online + "/" + max);
-        sender.sendMessage(ChatColor.WHITE + "TPS:     " + tpsColor(tps1m) + String.format("%.2f", tps1m));
-        sender.sendMessage(ChatColor.WHITE + "Version: " + ChatColor.GREEN + version);
+        sender.sendMessage(ChatColor.WHITE + "Players: " + ChatColor.GREEN + metrics.onlinePlayers() + "/" + metrics.maxPlayers());
+        sender.sendMessage(ChatColor.WHITE + "TPS:     " + tpsColor(metrics.tps()) + String.format("%.2f", metrics.tps()));
+        sender.sendMessage(ChatColor.WHITE + "Memory:  " + ChatColor.GREEN + metrics.memoryUsedMb() + "MB / " + metrics.memoryMaxMb() + "MB");
+        sender.sendMessage(ChatColor.WHITE + "Uptime:  " + ChatColor.GREEN + metrics.formattedUptime());
+        sender.sendMessage(ChatColor.WHITE + "Version: " + ChatColor.GREEN + metrics.version());
     }
 
     private ChatColor tpsColor(double tps) {

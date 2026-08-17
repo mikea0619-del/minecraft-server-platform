@@ -1,0 +1,6 @@
+# Configuration for the Minecraft Control Plane agent.
+
+backend:
+  url: "http://localhost:8000"
+  api-key: ""
+  heartbeat-interval-seconds: 10
